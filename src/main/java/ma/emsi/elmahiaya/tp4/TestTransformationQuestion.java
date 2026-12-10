@@ -12,8 +12,12 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.embedding.onnx.allminilml6v2.AllMiniLmL6V2EmbeddingModel;
 import dev.langchain4j.model.google.genai.GoogleGenAiChatModel;
+import dev.langchain4j.rag.DefaultRetrievalAugmentor;
+import dev.langchain4j.rag.RetrievalAugmentor;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
+import dev.langchain4j.rag.query.transformer.CompressingQueryTransformer;
+import dev.langchain4j.rag.query.transformer.QueryTransformer;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
@@ -26,6 +30,8 @@ import java.util.Scanner;
  * Conversation à tester :
  *   Q1 : Qu'est-ce que le fine-tuning ?
  *   Q2 : Dans le support de cours fourni, à quoi c'est comparé ?
+ * Sans transformation, Q2 ("c'est") ne contient pas le mot "fine-tuning" et la recherche
+ * de similarité ne retrouve pas les bons segments.
  */
 public class TestTransformationQuestion {
 
@@ -61,10 +67,21 @@ public class TestTransformationQuestion {
                 .minScore(0.5)
                 .build();
 
+        // Le CompressingQueryTransformer utilise le LM pour reformuler la question
+        // en tenant compte de l'historique de la conversation (question "autonome").
+        QueryTransformer queryTransformer = new CompressingQueryTransformer(model);
+
+        RetrievalAugmentor retrievalAugmentor = DefaultRetrievalAugmentor.builder()
+                .queryTransformer(queryTransformer)
+                .contentRetriever(contentRetriever)
+                .build();
+
         Assistant assistant = AiServices.builder(Assistant.class)
                 .chatModel(model)
                 .chatMemory(MessageWindowChatMemory.withMaxMessages(10))
-                .contentRetriever(contentRetriever)
+                // Version sans transformation de la question :
+                // .contentRetriever(contentRetriever)
+                .retrievalAugmentor(retrievalAugmentor)
                 .build();
 
         conversationAvec(assistant);
