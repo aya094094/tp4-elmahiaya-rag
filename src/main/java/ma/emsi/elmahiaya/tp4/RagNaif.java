@@ -14,9 +14,14 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.embedding.onnx.allminilml6v2.AllMiniLmL6V2EmbeddingModel;
 import dev.langchain4j.model.google.genai.GoogleGenAiChatModel;
+import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
+import dev.langchain4j.rag.query.Query;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.store.embedding.EmbeddingMatch;
+import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
+import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
 
@@ -67,6 +72,9 @@ public class RagNaif {
         embeddingStore.addAll(embeddings, segments);
         System.out.println("Nombre de segments enregistrés : " + segments.size());
 
+        // (Optionnel) Affichage des segments enregistrés dans le magasin d'embeddings
+        afficherSegments(segments);
+
         // ===== Phase 2 du RAG : utilisation des embeddings pour répondre aux questions =====
 
         // Récupère les 2 segments les plus pertinents, seulement si leur score est >= 0.5
@@ -89,12 +97,63 @@ public class RagNaif {
 
         // Première question sur le contenu du fichier PDF
         String question = "Quelle est la signification de 'RAG' ; à quoi ça sert ?";
+        // (Optionnel) Segments retrouvés pour cette question, et leurs scores
+        afficherSegmentsRetrouves(question, contentRetriever);
+        afficherScores(question, embeddingModel, embeddingStore);
         String reponse = assistant.chat(question);
         System.out.println("Question : " + question);
         System.out.println("Assistant : " + reponse);
 
         // Plusieurs questions sans avoir à recompiler
         conversationAvec(assistant);
+    }
+
+    /**
+     * (Optionnel) Affiche les segments enregistrés dans le magasin d'embeddings.
+     */
+    private static void afficherSegments(List<TextSegment> segments) {
+        System.out.println("===== Segments enregistrés =====");
+        for (int i = 0; i < segments.size(); i++) {
+            System.out.println("--- Segment " + (i + 1) + " ---");
+            System.out.println(segments.get(i).text());
+        }
+        System.out.println("================================");
+    }
+
+    /**
+     * (Optionnel) Affiche les segments retrouvés par le ContentRetriever pour une question.
+     */
+    private static void afficherSegmentsRetrouves(String question, ContentRetriever contentRetriever) {
+        Query query = Query.from(question);
+        List<Content> contents = contentRetriever.retrieve(query);
+        System.out.println("===== Segments retrouvés pour : " + question + " =====");
+        for (Content content : contents) {
+            System.out.println(content.textSegment().text());
+            System.out.println("---");
+        }
+    }
+
+    /**
+     * (Optionnel) Affiche les segments les plus pertinents avec leur score,
+     * en interrogeant directement le magasin d'embeddings.
+     */
+    private static void afficherScores(String question, EmbeddingModel embeddingModel,
+                                       EmbeddingStore<TextSegment> embeddingStore) {
+        // 1. Récupérer l'embedding de la question
+        Embedding embeddingQuestion = embeddingModel.embed(question).content();
+        // 2. Construire la requête de recherche des éléments pertinents
+        EmbeddingSearchRequest embeddingSearchRequest = EmbeddingSearchRequest.builder()
+                .queryEmbedding(embeddingQuestion)
+                .maxResults(2)
+                .minScore(0.5)
+                .build();
+        // 3. Récupère les embeddings et segments les plus pertinents
+        EmbeddingSearchResult<TextSegment> embeddingSearchResult = embeddingStore.search(embeddingSearchRequest);
+        // 4. Affiche les segments avec leur score
+        System.out.println("Segments avec leur score :");
+        for (EmbeddingMatch<TextSegment> match : embeddingSearchResult.matches()) {
+            System.out.println("Segment : " + match.embedded() + " avec le score : " + match.score());
+        }
     }
 
     /**
