@@ -37,10 +37,13 @@ public class RagNaif {
         }
 
         // Température basse pour le RAG.
+        // Logging des requêtes et des réponses pour voir ce que le RAG ajoute à la question.
         ChatModel model = GoogleGenAiChatModel.builder()
                 .apiKey(cle)
                 .modelName("gemini-3.5-flash-lite")
                 .temperature(0.3)
+                .logRequests(true)
+                .logResponses(true)
                 .build();
 
         // ===== Phase 1 du RAG : enregistrement des embeddings =====
