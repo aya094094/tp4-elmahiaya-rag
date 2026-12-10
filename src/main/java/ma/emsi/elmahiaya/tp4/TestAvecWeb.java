@@ -18,6 +18,7 @@ import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.rag.content.retriever.WebSearchContentRetriever;
 import dev.langchain4j.rag.query.router.DefaultQueryRouter;
+import dev.langchain4j.rag.query.router.LanguageModelQueryRouter;
 import dev.langchain4j.rag.query.router.QueryRouter;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.embedding.EmbeddingStore;
@@ -25,7 +26,9 @@ import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
 import dev.langchain4j.web.search.WebSearchEngine;
 import dev.langchain4j.web.search.tavily.TavilyWebSearchEngine;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
 /**
@@ -83,8 +86,23 @@ public class TestAvecWeb {
                 .webSearchEngine(webSearchEngine)
                 .build();
 
-        // Les 2 ContentRetrievers sont toujours utilisés : informations du PDF et du Web
-        QueryRouter queryRouter = new DefaultQueryRouter(contentRetrieverPdf, contentRetrieverWeb);
+        // Première version : les 2 ContentRetrievers sont toujours utilisés (informations du PDF et du Web).
+        // Problème : des extraits du PDF sont ajoutés à la question même si elle n'a rien à voir
+        // avec le PDF (par exemple un événement récent), car le DefaultQueryRouter envoie la question
+        // à tous les ContentRetrievers et la recherche par similarité retourne toujours les segments
+        // les plus proches dont le score dépasse 0,5.
+        // QueryRouter queryRouter = new DefaultQueryRouter(contentRetrieverPdf, contentRetrieverWeb);
+
+        // Correction : comme pour le test sur le routage, le LM choisit la ou les sources à utiliser
+        // d'après une description de leur contenu.
+        Map<ContentRetriever, String> descriptions = new HashMap<>();
+        descriptions.put(contentRetrieverPdf,
+                "Support de cours sur l'intelligence artificielle : le fine-tuning et le RAG "
+                + "(Retrieval Augmented Generation), les embeddings, les LLM et LangChain4j");
+        descriptions.put(contentRetrieverWeb,
+                "Recherche sur le Web : actualités, événements récents et toutes les informations "
+                + "qui ne se trouvent pas dans le support de cours");
+        QueryRouter queryRouter = new LanguageModelQueryRouter(model, descriptions);
 
         RetrievalAugmentor retrievalAugmentor = DefaultRetrievalAugmentor.builder()
                 .queryRouter(queryRouter)
